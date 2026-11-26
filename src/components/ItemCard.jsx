@@ -1,8 +1,19 @@
+import { useState } from 'react';
 import { expiryStatus, label } from '../lib/dates';
 
 // lots は made_on の昇順（古い順）で渡ってくる。先頭が「先に使う」ロット
-export default function ItemCard({ item, lots, onAdjust, onAdd, onEditLot }) {
+export default function ItemCard({ item, lots, onAdjust, onTake, onAdd, onEditLot }) {
   const total = lots.reduce((s, l) => s + l.quantity, 0);
+  const [out, setOut] = useState('');
+  const outNum = parseInt(out, 10);
+
+  function submitOut(e) {
+    e.preventDefault();
+    if (!(outNum > 0)) return;
+    onTake(outNum);
+    setOut('');
+    e.target.querySelector('input')?.blur();
+  }
 
   return (
     <section className={`card ${total === 0 ? 'empty' : ''}`}>
@@ -13,6 +24,23 @@ export default function ItemCard({ item, lots, onAdjust, onAdd, onEditLot }) {
           <span className="unit">個</span>
         </div>
       </div>
+
+      {total > 0 && (
+        <form className="take" onSubmit={submitOut}>
+          <span className="take-label">出数</span>
+          <input
+            type="number"
+            inputMode="numeric"
+            min="1"
+            placeholder="0"
+            value={out}
+            onChange={(e) => setOut(e.target.value)}
+            aria-label={`${item.name} の出数`}
+          />
+          <span className="take-unit">個</span>
+          <button className="btn primary small" disabled={!(outNum > 0)}>登録</button>
+        </form>
+      )}
 
       {lots.length === 0 ? (
         <p className="no-stock">在庫なし</p>
@@ -25,6 +53,7 @@ export default function ItemCard({ item, lots, onAdjust, onAdd, onEditLot }) {
                 <button className="lot-info" onClick={() => onEditLot(lot)}>
                   <span className="made">
                     {i === 0 && lots.length > 1 && <span className="badge">先に使う</span>}
+                    <span className={`shelf ${lot.location ? '' : 'unset'}`}>{lot.location ?? '段未設定'}</span>
                     {label(lot.made_on)} 仕込み
                   </span>
                   <span className={`expiry ${ex.tone}`}>
@@ -32,9 +61,9 @@ export default function ItemCard({ item, lots, onAdjust, onAdd, onEditLot }) {
                   </span>
                 </button>
                 <div className="stepper">
-                  <button aria-label="1個取り出す" onClick={() => onAdjust(lot, -1)}>−</button>
+                  <button aria-label="1個減らす" onClick={() => onAdjust(lot, -1)}>−</button>
                   <span className="qty">{lot.quantity}</span>
-                  <button aria-label="1個戻す" onClick={() => onAdjust(lot, 1)}>＋</button>
+                  <button aria-label="1個増やす" onClick={() => onAdjust(lot, 1)}>＋</button>
                 </div>
               </li>
             );

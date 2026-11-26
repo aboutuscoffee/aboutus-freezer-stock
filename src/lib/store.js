@@ -32,6 +32,22 @@ export function newId() {
   );
 }
 
+// 出数 count を仕込み日の古い順に割り当てる。{lotId: 減らす数} を返す（DBの fs_take_item と同じ順序）
+export function fifoTake(lots, itemId, count) {
+  const result = {};
+  let remaining = count;
+  const targets = lots
+    .filter((l) => l.item_id === itemId && l.quantity > 0)
+    .sort((a, b) => a.made_on.localeCompare(b.made_on) || String(a.created_at).localeCompare(String(b.created_at)));
+  for (const l of targets) {
+    if (remaining <= 0) break;
+    const take = Math.min(l.quantity, remaining);
+    result[l.id] = take;
+    remaining -= take;
+  }
+  return result;
+}
+
 // サーバーの内容に未送信の操作を重ねた「いまの状態」を作る
 export function applyOp(state, op) {
   const { items, lots } = state;
@@ -44,6 +60,10 @@ export function applyOp(state, op) {
         items,
         lots: lots.map((l) => (l.id === p.id ? { ...l, quantity: Math.max(l.quantity + p.delta, 0) } : l)),
       };
+    case 'take': {
+      const taken = fifoTake(lots, p.item_id, p.count);
+      return { items, lots: lots.map((l) => (taken[l.id] ? { ...l, quantity: l.quantity - taken[l.id] } : l)) };
+    }
     case 'updateLot':
       return { items, lots: lots.map((l) => (l.id === p.id ? { ...l, ...p.fields } : l)) };
     case 'deleteLot':
@@ -67,6 +87,8 @@ export function sendOp(op) {
       return db.addLot(p);
     case 'adjust':
       return db.adjustLot(p.id, p.delta);
+    case 'take':
+      return db.takeItem(p.item_id, p.count);
     case 'updateLot':
       return db.updateLot(p.id, p.fields);
     case 'deleteLot':

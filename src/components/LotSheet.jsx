@@ -8,6 +8,7 @@ export default function LotSheet({ item, lot, onClose, onSave, onDelete }) {
   const [expiresOn, setExpiresOn] = useState(lot?.expires_on ?? addDays(today(), item.shelf_life_days));
   const [expiryTouched, setExpiryTouched] = useState(!!lot);
   const [quantity, setQuantity] = useState(lot?.quantity ?? '');
+  const [location, setLocation] = useState(lot?.location ?? null);
   const [saving, setSaving] = useState(false);
 
   function changeMadeOn(v) {
@@ -16,13 +17,14 @@ export default function LotSheet({ item, lot, onClose, onSave, onDelete }) {
   }
 
   const qty = parseInt(quantity, 10);
-  const valid = madeOn && expiresOn && qty > 0;
+  // 新しく入れる分は置いた段を必ず選ぶ（以前からある段未設定の分は空のままでも保存できる）
+  const valid = madeOn && expiresOn && qty > 0 && (location || lot);
 
   async function submit(e) {
     e.preventDefault();
     if (!valid || saving) return;
     setSaving(true);
-    await onSave({ made_on: madeOn, expires_on: expiresOn, quantity: qty });
+    await onSave({ made_on: madeOn, expires_on: expiresOn, quantity: qty, location });
     setSaving(false);
   }
 
@@ -57,6 +59,23 @@ export default function LotSheet({ item, lot, onClose, onSave, onDelete }) {
             required
           />
         </label>
+        <div className="field">
+          <span>置いた段</span>
+          <div className="segmented" role="radiogroup" aria-label="置いた段">
+            {['上段', '下段'].map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={location === v}
+                className={location === v ? 'on' : ''}
+                onClick={() => setLocation(v)}
+              >
+                {v}
+              </button>
+            ))}
+          </div>
+        </div>
         <button className="btn primary block" disabled={!valid || saving}>
           {saving ? '保存中…' : lot ? '更新する' : '追加する'}
         </button>

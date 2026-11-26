@@ -113,10 +113,28 @@ export default function App() {
     if (!silent && delta < 0) {
       const item = items.find((i) => i.id === lot.item_id);
       showToast({
-        text: `${item?.name ?? ''} を${-delta}個取り出しました`,
+        text: `${item?.name ?? ''} を${-delta}個減らしました`,
         undo: () => adjust(lot, -delta, { silent: true }),
       });
     }
+  }
+
+  // 出数：古い仕込み分から自動で減らす。元に戻すときは実際に減らしたロットへ戻す
+  function take(item, count) {
+    const taken = store.fifoTake(lots, item.id, count);
+    const total = Object.values(taken).reduce((s, n) => s + n, 0);
+    if (total === 0) {
+      showToast({ text: `${item.name} の在庫がありません` });
+      return;
+    }
+    enqueue('take', { item_id: item.id, count: total });
+    showToast({
+      text:
+        total < count
+          ? `${item.name} は在庫が${total}個だったので、${total}個減らしました`
+          : `${item.name} の出数${total}個を登録しました`,
+      undo: () => Object.entries(taken).forEach(([id, n]) => enqueue('adjust', { id, delta: n })),
+    });
   }
 
   function act(type, payload, doneText) {
@@ -167,6 +185,7 @@ export default function App() {
               item={item}
               lots={lots.filter((l) => l.item_id === item.id && l.quantity > 0)}
               onAdjust={adjust}
+              onTake={(count) => take(item, count)}
               onAdd={() => setSheet({ type: 'lot', item })}
               onEditLot={(lot) => setSheet({ type: 'lot', item, lot })}
             />

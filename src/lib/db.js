@@ -22,10 +22,10 @@ export async function deleteItem(id) {
   if (error) throw error;
 }
 
-export async function addLot({ id, item_id, made_on, expires_on, quantity }) {
+export async function addLot({ id, item_id, made_on, expires_on, quantity, location }) {
   const { error } = await supabase
     .from('fs_lots')
-    .upsert({ id, item_id, made_on, expires_on, quantity }, { onConflict: 'id', ignoreDuplicates: true });
+    .upsert({ id, item_id, made_on, expires_on, quantity, location }, { onConflict: 'id', ignoreDuplicates: true });
   if (error) throw error;
 }
 
@@ -39,6 +39,13 @@ export async function updateLot(id, fields) {
 
 export async function adjustLot(id, delta) {
   const { data, error } = await supabase.rpc('fs_adjust_lot', { p_lot_id: id, p_delta: delta });
+  if (error) throw error;
+  return data;
+}
+
+// 出数：仕込み日の古い順に count 個減らす（DB側の fs_take_item で処理）
+export async function takeItem(itemId, count) {
+  const { data, error } = await supabase.rpc('fs_take_item', { p_item_id: itemId, p_count: count });
   if (error) throw error;
   return data;
 }
