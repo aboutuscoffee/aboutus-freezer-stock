@@ -267,6 +267,73 @@ input{
 .item-group + .item-group{ margin-top:18px; }
 .item-group h4{ margin:0 0 6px; font-size:13px; color:var(--accent); letter-spacing:0.04em; }
 
+/* 取り出し登録 */
+.takeout{
+  background:var(--panel);
+  border:2px solid var(--accent);
+  border-radius:var(--radius);
+  padding:14px;
+  display:flex;
+  flex-direction:column;
+  gap:10px;
+}
+.takeout-title{ margin:0; font-size:16px; font-weight:800; color:var(--accent); }
+.pick{
+  display:flex;
+  align-items:center;
+  gap:8px;
+  width:100%;
+  min-height:56px;
+  padding:8px 14px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--bg);
+  text-align:left;
+}
+.pick.chosen{ border-color:var(--accent); background:var(--accent-soft); }
+.pick-text{ flex:1; min-width:0; display:flex; flex-direction:column; }
+.pick-name{ font-size:17px; font-weight:800; }
+.pick-sub{ font-size:12px; color:var(--ink-dim); }
+.pick-sub b, .pick-row-sub b{ color:var(--accent); }
+.pick-placeholder{ flex:1; font-size:16px; color:var(--ink-faint); }
+.pick-chev{ color:var(--ink-dim); font-size:18px; }
+.counts{ display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; }
+.counts button{
+  height:46px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--bg);
+  font-size:18px;
+  font-weight:800;
+}
+.counts button.on{ background:var(--accent); border-color:var(--accent); color:#fff; }
+.add-cart{ color:var(--accent); border-color:var(--accent); }
+.cart{ list-style:none; margin:0; padding:0; border-top:1px solid var(--line); }
+.cart li{ display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid var(--line); }
+.cart-name{ flex:1; font-size:15px; font-weight:700; }
+.cart-count{ font-size:15px; font-weight:800; }
+.cart-remove{ width:36px; height:36px; border:0; background:none; font-size:20px; color:var(--ink-faint); }
+.pick-group + .pick-group{ margin-top:16px; }
+.pick-group h4{ margin:0 0 6px; font-size:13px; color:var(--accent); }
+.pick-row{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  width:100%;
+  min-height:56px;
+  margin-bottom:8px;
+  padding:8px 14px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--bg);
+  text-align:left;
+}
+.pick-row.on{ border-color:var(--accent); background:var(--accent-soft); }
+.pick-row:disabled{ opacity:0.45; }
+.pick-row-name{ font-size:16px; font-weight:700; }
+.pick-row-sub{ font-size:12.5px; color:var(--ink-dim); flex-shrink:0; }
+
 /* 一覧のカテゴリ見出し */
 .section-head{
   display:flex;

@@ -5,6 +5,7 @@ import ItemCard from './components/ItemCard';
 import LotSheet from './components/LotSheet';
 import ItemsSheet, { CATEGORIES } from './components/ItemsSheet';
 import QrSheet from './components/QrSheet';
+import TakeOutPanel from './components/TakeOutPanel';
 
 const byItemOrder = (a, b) => a.sort_order - b.sort_order || String(a.created_at).localeCompare(String(b.created_at));
 const byMadeOn = (a, b) => a.made_on.localeCompare(b.made_on) || String(a.created_at).localeCompare(String(b.created_at));
@@ -147,6 +148,30 @@ export default function App() {
     });
   }
 
+  // 取り出し登録：複数品目の出数をまとめて登録する（同じ品目は追加時にまとめてある）
+  function takeMany(entries) {
+    const undos = [];
+    let total = 0;
+    let short = false;
+    for (const { item, count } of entries) {
+      const taken = store.fifoTake(lots, item.id, count);
+      const n = Object.values(taken).reduce((s, v) => s + v, 0);
+      if (n < count) short = true;
+      if (n === 0) continue;
+      enqueue('take', { item_id: item.id, count: n });
+      undos.push(taken);
+      total += n;
+    }
+    if (total === 0) {
+      showToast({ text: '在庫がないため登録できませんでした' });
+      return;
+    }
+    showToast({
+      text: `${undos.length}品目・${total}個を登録しました${short ? '（在庫が足りない分は除きました）' : ''}`,
+      undo: () => undos.forEach((taken) => Object.entries(taken).forEach(([id, n]) => enqueue('adjust', { id, delta: n }))),
+    });
+  }
+
   function act(type, payload, doneText, { keepOpen } = {}) {
     enqueue(type, payload);
     if (!keepOpen) setSheet(null);
@@ -189,6 +214,7 @@ export default function App() {
         </div>
       ) : (
         <main className="cards">
+          <TakeOutPanel items={items} lots={lots} onSubmit={takeMany} />
           <div className="list-bar">
             {items.every((i) => openIds.includes(i.id)) ? (
               <button onClick={() => setOpen([])}>すべて閉じる</button>
