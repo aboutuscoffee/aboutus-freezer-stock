@@ -4,6 +4,7 @@ import * as db from './db';
 // 入力が消えないよう、操作はまず「未送信キュー」に積んでから Supabase に送る。
 const CACHE_KEY = 'fs-cache-v1';
 const QUEUE_KEY = 'fs-queue-v1';
+const OPEN_KEY = 'fs-open-v1';
 
 function read(key, fallback) {
   try {
@@ -24,6 +25,8 @@ export const loadCache = () => read(CACHE_KEY, null);
 export const saveCache = (snapshot) => write(CACHE_KEY, snapshot);
 export const loadQueue = () => read(QUEUE_KEY, []);
 export const saveQueue = (queue) => write(QUEUE_KEY, queue);
+export const loadOpen = () => read(OPEN_KEY, []);
+export const saveOpen = (ids) => write(OPEN_KEY, ids);
 
 export function newId() {
   if (crypto.randomUUID) return crypto.randomUUID();

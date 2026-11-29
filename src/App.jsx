@@ -18,6 +18,7 @@ export default function App() {
   const [offline, setOffline] = useState(false);
   const [sheet, setSheet] = useState(null); // {type:'lot', item, lot?} | {type:'items'} | {type:'qr'}
   const [toast, setToast] = useState(null); // {text, undo?}
+  const [openIds, setOpenIds] = useState(store.loadOpen); // 開いているお菓子（端末ごとに記憶）
   const toastTimer = useRef(null);
   const queueRef = useRef(queue);
   const flushing = useRef(false);
@@ -32,6 +33,15 @@ export default function App() {
     clearTimeout(toastTimer.current);
     setToast(t);
     toastTimer.current = setTimeout(() => setToast(null), 4000);
+  }
+
+  function setOpen(next) {
+    store.saveOpen(next);
+    setOpenIds(next);
+  }
+
+  function toggleOpen(id) {
+    setOpen(openIds.includes(id) ? openIds.filter((x) => x !== id) : [...openIds, id]);
   }
 
   function setQueueBoth(next) {
@@ -179,11 +189,20 @@ export default function App() {
         </div>
       ) : (
         <main className="cards">
+          <div className="list-bar">
+            {items.every((i) => openIds.includes(i.id)) ? (
+              <button onClick={() => setOpen([])}>すべて閉じる</button>
+            ) : (
+              <button onClick={() => setOpen(items.map((i) => i.id))}>すべて開く</button>
+            )}
+          </div>
           {items.map((item) => (
             <ItemCard
               key={item.id}
               item={item}
               lots={lots.filter((l) => l.item_id === item.id && l.quantity > 0)}
+              open={openIds.includes(item.id)}
+              onToggle={() => toggleOpen(item.id)}
               onAdjust={adjust}
               onTake={(count) => take(item, count)}
               onAdd={() => setSheet({ type: 'lot', item })}
