@@ -53,7 +53,7 @@ header{
 }
 h1{ font-size:24px; font-weight:800; margin:0; letter-spacing:0.02em; }
 .header-total .num{ font-size:28px; font-weight:800; color:var(--accent); }
-.header-total .unit, .card-total .unit{ font-size:12px; color:var(--ink-dim); margin-left:2px; }
+.header-total .unit{ font-size:12px; color:var(--ink-dim); margin-left:2px; }
 
 .sync-note{
   font-size:12.5px;
@@ -69,40 +69,53 @@ h1{ font-size:24px; font-weight:800; margin:0; letter-spacing:0.02em; }
 .state{ padding:60px 20px; text-align:center; color:var(--ink-dim); }
 .state .btn{ margin-top:12px; }
 
-/* --- お菓子カード --- */
+/* --- 品目一覧（2列） --- */
 .cards{ display:flex; flex-direction:column; gap:6px; }
-/* 閉じたカードは1行に収めて、在庫量を一覧でひと目で見られるようにする */
-.card{
+/* 文字は小さく細くし、1品目の高さ（押しやすさ）は以前の1行カードと同じ52pxに保つ */
+.tiles{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:6px; }
+.tile{
+  display:flex;
+  align-items:center;
+  gap:6px;
+  min-height:52px;
+  padding:6px 10px;
   background:var(--panel);
   border:1px solid var(--line);
   border-radius:10px;
-  padding:7px 12px;
-}
-.card.open{ padding:10px 12px; }
-.card.empty{ opacity:0.75; }
-.card-head{
-  display:flex;
-  align-items:center;
-  gap:8px;
-  width:100%;
-  background:none;
-  border:0;
-  padding:0;
   text-align:left;
 }
-.card.open .card-head{ margin-bottom:8px; }
-.chev{ color:var(--ink-faint); font-size:14px; transition:transform .15s; flex-shrink:0; }
-.card.open .chev{ transform:rotate(180deg); }
-.card-title{ flex:1; min-width:0; display:flex; flex-direction:column; }
-.card-head h2{ font-size:15px; font-weight:700; margin:0; line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.card-sub{ font-size:11.5px; color:var(--ink-dim); line-height:1.35; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.card-sub b{ color:var(--accent); }
-.card-sub .warn{ color:var(--soon); font-weight:700; }
-.card-total{ flex-shrink:0; }
-.card-body{ margin-top:2px; }
-.list-bar{ display:flex; justify-content:flex-end; margin:-4px 0 -4px; }
-.list-bar button{ background:none; border:0; color:var(--accent); font-size:13px; font-weight:700; padding:4px 2px; }
-.card-total .num{ font-size:21px; font-weight:800; }
+.tile:active{ background:var(--accent-soft); }
+.tile.empty{ opacity:0.55; }
+.mark{
+  width:20px;
+  height:20px;
+  flex-shrink:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  border-radius:5px;
+  font-size:11px;
+  font-weight:700;
+}
+.mark.up{ background:var(--accent); color:#fff; }
+.mark.down{ background:var(--panel); color:var(--accent); border:1.5px solid var(--accent); }
+.mark.unset{ color:var(--ink-faint); border:1px dashed var(--ink-faint); }
+.mark.none{ visibility:hidden; }
+/* 長い名前は52pxの高さに収まる2行まで折り返す（それ以上は…） */
+.tile-name{
+  flex:1;
+  min-width:0;
+  font-size:12.5px;
+  font-weight:400;
+  line-height:1.3;
+  overflow:hidden;
+  display:-webkit-box;
+  -webkit-box-orient:vertical;
+  -webkit-line-clamp:2;
+  word-break:break-all;
+}
+.dot{ width:7px; height:7px; border-radius:50%; background:var(--soon); flex-shrink:0; }
+.tile-num{ font-size:19px; font-weight:600; flex-shrink:0; min-width:22px; text-align:right; }
 .no-stock{ color:var(--ink-faint); font-size:13px; margin:4px 0 8px; }
 
 .lots{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; }

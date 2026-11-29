@@ -1,7 +1,8 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as db from './lib/db';
 import * as store from './lib/store';
-import ItemCard from './components/ItemCard';
+import ItemTile from './components/ItemTile';
+import ItemDetailSheet from './components/ItemDetailSheet';
 import LotSheet from './components/LotSheet';
 import ItemsSheet, { CATEGORIES } from './components/ItemsSheet';
 import QrSheet from './components/QrSheet';
@@ -17,9 +18,8 @@ export default function App() {
   const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState('');
   const [offline, setOffline] = useState(false);
-  const [sheet, setSheet] = useState(null); // {type:'lot', item, lot?} | {type:'items'} | {type:'qr'}
+  const [sheet, setSheet] = useState(null); // {type:'item', itemId} | {type:'lot', item, lot?} | {type:'items'} | {type:'qr'}
   const [toast, setToast] = useState(null); // {text, undo?}
-  const [openIds, setOpenIds] = useState(store.loadOpen); // 開いているお菓子（端末ごとに記憶）
   const toastTimer = useRef(null);
   const queueRef = useRef(queue);
   const flushing = useRef(false);
@@ -34,15 +34,6 @@ export default function App() {
     clearTimeout(toastTimer.current);
     setToast(t);
     toastTimer.current = setTimeout(() => setToast(null), 4000);
-  }
-
-  function setOpen(next) {
-    store.saveOpen(next);
-    setOpenIds(next);
-  }
-
-  function toggleOpen(id) {
-    setOpen(openIds.includes(id) ? openIds.filter((x) => x !== id) : [...openIds, id]);
   }
 
   function setQueueBoth(next) {
@@ -161,6 +152,14 @@ export default function App() {
     if (doneText) showToast({ text: doneText });
   }
 
+  const lotsOf = (itemId) => lots.filter((l) => l.item_id === itemId && l.quantity > 0);
+  const detailItem = sheet?.type === 'item' ? items.find((i) => i.id === sheet.itemId) : null;
+
+  // 仕込み分の追加・編集を閉じたら、その品目の詳細に戻る
+  function backToDetail() {
+    setSheet(sheet?.item ? { type: 'item', itemId: sheet.item.id } : null);
+  }
+
   const totalAll = lots.reduce((s, l) => s + l.quantity, 0);
   const pending = queue.length;
 
@@ -198,13 +197,6 @@ export default function App() {
       ) : (
         <main className="cards">
           <TakeOutPanel items={items} lots={lots} onSubmit={takeMany} />
-          <div className="list-bar">
-            {items.every((i) => openIds.includes(i.id)) ? (
-              <button onClick={() => setOpen([])}>すべて閉じる</button>
-            ) : (
-              <button onClick={() => setOpen(items.map((i) => i.id))}>すべて開く</button>
-            )}
-          </div>
           {CATEGORIES.map((category) => {
             const group = items.filter((i) => (i.category ?? 'お菓子') === category);
             if (group.length === 0) return null;
@@ -217,18 +209,16 @@ export default function App() {
                   {category}
                   <span className="count">{group.length}品・{groupTotal}個</span>
                 </h2>
-                {group.map((item) => (
-                  <ItemCard
-                    key={item.id}
-                    item={item}
-                    lots={lots.filter((l) => l.item_id === item.id && l.quantity > 0)}
-                    open={openIds.includes(item.id)}
-                    onToggle={() => toggleOpen(item.id)}
-                    onAdjust={adjust}
-                    onAdd={() => setSheet({ type: 'lot', item })}
-                    onEditLot={(lot) => setSheet({ type: 'lot', item, lot })}
-                  />
-                ))}
+                <div className="tiles">
+                  {group.map((item) => (
+                    <ItemTile
+                      key={item.id}
+                      item={item}
+                      lots={lotsOf(item.id)}
+                      onOpen={() => setSheet({ type: 'item', itemId: item.id })}
+                    />
+                  ))}
+                </div>
               </Fragment>
             );
           })}
@@ -240,21 +230,40 @@ export default function App() {
         <button className="btn ghost" onClick={() => setSheet({ type: 'qr' })}>QRコード</button>
       </footer>
 
+      {sheet?.type === 'item' && detailItem && (
+        <ItemDetailSheet
+          item={detailItem}
+          lots={lotsOf(detailItem.id)}
+          onClose={() => setSheet(null)}
+          onAdjust={adjust}
+          onAdd={() => setSheet({ type: 'lot', item: detailItem })}
+          onEditLot={(lot) => setSheet({ type: 'lot', item: detailItem, lot })}
+        />
+      )}
       {sheet?.type === 'lot' && (
         <LotSheet
           item={sheet.item}
           lot={sheet.lot}
-          onClose={() => setSheet(null)}
-          onSave={(fields) =>
+          onClose={backToDetail}
+          onSave={(fields) => {
+            if (sheet.lot) act('updateLot', { id: sheet.lot.id, fields }, '更新しました', { keepOpen: true });
+            else
+              act(
+                'addLot',
+                { id: store.newId(), item_id: sheet.item.id, created_at: new Date().toISOString(), ...fields },
+                `${sheet.item.name} を${fields.quantity}個追加しました`,
+                { keepOpen: true }
+              );
+            backToDetail();
+          }}
+          onDelete={
             sheet.lot
-              ? act('updateLot', { id: sheet.lot.id, fields }, '更新しました')
-              : act(
-                  'addLot',
-                  { id: store.newId(), item_id: sheet.item.id, created_at: new Date().toISOString(), ...fields },
-                  `${sheet.item.name} を${fields.quantity}個追加しました`
-                )
+              ? () => {
+                  act('deleteLot', { id: sheet.lot.id }, '削除しました', { keepOpen: true });
+                  backToDetail();
+                }
+              : null
           }
-          onDelete={sheet.lot ? () => act('deleteLot', { id: sheet.lot.id }, '削除しました') : null}
         />
       )}
       {sheet?.type === 'items' && (
