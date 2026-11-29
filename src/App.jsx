@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as db from './lib/db';
 import * as store from './lib/store';
 import ItemCard from './components/ItemCard';
 import LotSheet from './components/LotSheet';
-import ItemsSheet from './components/ItemsSheet';
+import ItemsSheet, { CATEGORIES } from './components/ItemsSheet';
 import QrSheet from './components/QrSheet';
 
 const byItemOrder = (a, b) => a.sort_order - b.sort_order || String(a.created_at).localeCompare(String(b.created_at));
@@ -147,9 +147,9 @@ export default function App() {
     });
   }
 
-  function act(type, payload, doneText) {
+  function act(type, payload, doneText, { keepOpen } = {}) {
     enqueue(type, payload);
-    setSheet(null);
+    if (!keepOpen) setSheet(null);
     if (doneText) showToast({ text: doneText });
   }
 
@@ -196,24 +196,39 @@ export default function App() {
               <button onClick={() => setOpen(items.map((i) => i.id))}>すべて開く</button>
             )}
           </div>
-          {items.map((item) => (
-            <ItemCard
-              key={item.id}
-              item={item}
-              lots={lots.filter((l) => l.item_id === item.id && l.quantity > 0)}
-              open={openIds.includes(item.id)}
-              onToggle={() => toggleOpen(item.id)}
-              onAdjust={adjust}
-              onTake={(count) => take(item, count)}
-              onAdd={() => setSheet({ type: 'lot', item })}
-              onEditLot={(lot) => setSheet({ type: 'lot', item, lot })}
-            />
-          ))}
+          {CATEGORIES.map((category) => {
+            const group = items.filter((i) => (i.category ?? 'お菓子') === category);
+            if (group.length === 0) return null;
+            const groupTotal = lots
+              .filter((l) => group.some((i) => i.id === l.item_id))
+              .reduce((s, l) => s + l.quantity, 0);
+            return (
+              <Fragment key={category}>
+                <h2 className="section-head">
+                  {category}
+                  <span className="count">{group.length}品・{groupTotal}個</span>
+                </h2>
+                {group.map((item) => (
+                  <ItemCard
+                    key={item.id}
+                    item={item}
+                    lots={lots.filter((l) => l.item_id === item.id && l.quantity > 0)}
+                    open={openIds.includes(item.id)}
+                    onToggle={() => toggleOpen(item.id)}
+                    onAdjust={adjust}
+                    onTake={(count) => take(item, count)}
+                    onAdd={() => setSheet({ type: 'lot', item })}
+                    onEditLot={(lot) => setSheet({ type: 'lot', item, lot })}
+                  />
+                ))}
+              </Fragment>
+            );
+          })}
         </main>
       )}
 
       <footer>
-        <button className="btn ghost" onClick={() => setSheet({ type: 'items' })}>お菓子の登録・編集</button>
+        <button className="btn ghost" onClick={() => setSheet({ type: 'items' })}>品目の登録・編集</button>
         <button className="btn ghost" onClick={() => setSheet({ type: 'qr' })}>QRコード</button>
       </footer>
 
@@ -239,9 +254,14 @@ export default function App() {
           items={items}
           onClose={() => setSheet(null)}
           onSave={(item) =>
-            act('saveItem', item.id ? item : { ...item, id: store.newId(), created_at: new Date().toISOString() })
+            act(
+              'saveItem',
+              item.id ? item : { ...item, id: store.newId(), created_at: new Date().toISOString() },
+              `${item.name} を保存しました`,
+              { keepOpen: true }
+            )
           }
-          onDelete={(item) => act('deleteItem', { id: item.id }, `${item.name} を削除しました`)}
+          onDelete={(item) => act('deleteItem', { id: item.id }, `${item.name} を削除しました`, { keepOpen: true })}
         />
       )}
       {sheet?.type === 'qr' && <QrSheet onClose={() => setSheet(null)} />}

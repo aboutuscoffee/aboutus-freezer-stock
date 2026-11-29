@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import Sheet from './Sheet';
 
-function ItemRow({ item, onSave, onDelete }) {
+export const CATEGORIES = ['お菓子', '仕込み'];
+
+function ItemRow({ item, category, onSave, onDelete }) {
   const [name, setName] = useState(item?.name ?? '');
   const [days, setDays] = useState(item?.shelf_life_days ?? 30);
   const isNew = !item;
@@ -10,17 +12,30 @@ function ItemRow({ item, onSave, onDelete }) {
   function submit(e) {
     e.preventDefault();
     if (!name.trim() || !(Number(days) > 0)) return;
-    onSave({ ...item, name: name.trim(), shelf_life_days: Number(days) });
+    onSave({ ...item, category: item?.category ?? category, name: name.trim(), shelf_life_days: Number(days) });
     if (isNew) setName('');
   }
 
   return (
     <form className="item-row" onSubmit={submit}>
-      <input placeholder={isNew ? '新しいお菓子の名前' : ''} value={name} onChange={(e) => setName(e.target.value)} />
+      <input placeholder={isNew ? `新しい${category}の名前` : ''} value={name} onChange={(e) => setName(e.target.value)} />
       <label className="days">
         <input type="number" inputMode="numeric" min="1" value={days} onChange={(e) => setDays(e.target.value)} />
         <span>日</span>
       </label>
+      {!isNew && (
+        // カテゴリは切り替えた時点で保存する（保存ボタン不要）
+        <select
+          className="category"
+          value={item.category ?? 'お菓子'}
+          onChange={(e) => onSave({ ...item, category: e.target.value })}
+          aria-label={`${item.name} のカテゴリ`}
+        >
+          {CATEGORIES.map((c) => (
+            <option key={c} value={c}>{c}</option>
+          ))}
+        </select>
+      )}
       {dirty ? (
         <button className="btn primary small">{isNew ? '追加' : '保存'}</button>
       ) : (
@@ -40,14 +55,27 @@ function ItemRow({ item, onSave, onDelete }) {
 
 export default function ItemsSheet({ items, onClose, onSave, onDelete }) {
   return (
-    <Sheet title="お菓子の登録・編集" onClose={onClose}>
-      <p className="hint">「日」は仕込み日から期限までの日数です。追加時の期限に自動で入ります。</p>
-      <div className="item-rows">
-        {items.map((item) => (
-          <ItemRow key={item.id + item.name + item.shelf_life_days} item={item} onSave={onSave} onDelete={onDelete} />
-        ))}
-        <ItemRow key="new" onSave={(i) => onSave({ ...i, sort_order: items.length })} />
-      </div>
+    <Sheet title="品目の登録・編集" onClose={onClose}>
+      <p className="hint">「日」は仕込み日から期限までの日数です。追加時の期限に自動で入ります。右のカテゴリを切り替えると、すぐに移動します。</p>
+      {CATEGORIES.map((category) => (
+        <div key={category} className="item-group">
+          <h4>{category}</h4>
+          <div className="item-rows">
+            {items
+              .filter((i) => (i.category ?? 'お菓子') === category)
+              .map((item) => (
+                <ItemRow
+                  key={item.id + item.name + item.shelf_life_days}
+                  item={item}
+                  category={category}
+                  onSave={onSave}
+                  onDelete={onDelete}
+                />
+              ))}
+            <ItemRow key={'new-' + category} category={category} onSave={(i) => onSave({ ...i, sort_order: items.length })} />
+          </div>
+        </div>
+      ))}
     </Sheet>
   );
 }

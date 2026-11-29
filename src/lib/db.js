@@ -12,7 +12,13 @@ export async function fetchAll() {
 
 // id は端末側で発行する。送り直しても二重登録にならないよう upsert にしている
 export async function saveItem(item) {
-  const row = { id: item.id, name: item.name, shelf_life_days: item.shelf_life_days, sort_order: item.sort_order ?? 0 };
+  const row = {
+    id: item.id,
+    name: item.name,
+    shelf_life_days: item.shelf_life_days,
+    sort_order: item.sort_order ?? 0,
+    category: item.category ?? 'お菓子',
+  };
   const { error } = await supabase.from('fs_items').upsert(row);
   if (error) throw error;
 }

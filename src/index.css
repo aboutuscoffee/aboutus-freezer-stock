@@ -253,7 +253,31 @@ input{
 .item-rows{ display:flex; flex-direction:column; gap:8px; }
 .item-row{ display:flex; gap:6px; align-items:center; }
 .item-row > input{ flex:1; }
-.days{ display:flex; align-items:center; gap:4px; width:84px; flex-shrink:0; font-size:13px; color:var(--ink-dim); }
+.days{ display:flex; align-items:center; gap:4px; width:72px; flex-shrink:0; font-size:13px; color:var(--ink-dim); }
+.category{
+  font:inherit;
+  font-size:14px;
+  flex-shrink:0;
+  padding:9px 4px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--bg);
+  color:var(--ink);
+}
+.item-group + .item-group{ margin-top:18px; }
+.item-group h4{ margin:0 0 6px; font-size:13px; color:var(--accent); letter-spacing:0.04em; }
+
+/* 一覧のカテゴリ見出し */
+.section-head{
+  display:flex;
+  align-items:baseline;
+  gap:8px;
+  margin:14px 2px 0;
+  font-size:14px;
+  font-weight:800;
+  color:var(--accent);
+}
+.section-head .count{ font-size:12px; font-weight:500; color:var(--ink-dim); }
 .days input{ padding:10px 6px; text-align:right; }
 
 .qr{ display:flex; flex-direction:column; align-items:center; gap:10px; }
