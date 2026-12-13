@@ -12,6 +12,12 @@ const byItemOrder = (a, b) => a.sort_order - b.sort_order || String(a.created_at
 const byMadeOn = (a, b) => a.made_on.localeCompare(b.made_on) || String(a.created_at).localeCompare(String(b.created_at));
 
 export default function App() {
+  useEffect(() => {
+    if ('caches' in window) {
+      caches.keys().then(names => Promise.all(names.map(n => caches.delete(n))));
+    }
+  }, []);
+
   const [cached] = useState(store.loadCache);
   const [snapshot, setSnapshot] = useState(cached ?? { items: [], lots: [] }); // 最後にサーバーから読んだ内容
   const [queue, setQueue] = useState(store.loadQueue); // まだサーバーに届いていない操作
