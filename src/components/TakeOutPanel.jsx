@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import Sheet from './Sheet';
-import { CATEGORIES } from './ItemsSheet';
 import { label } from '../lib/dates';
 
 const CART_KEY = 'fs-takecart-v1';
@@ -125,13 +124,9 @@ export default function TakeOutPanel({ items, lots, onSubmit }) {
 
       {picking && (
         <Sheet title="品目を選ぶ" onClose={() => setPicking(false)}>
-          {CATEGORIES.map((category) => {
-            const group = items.filter((i) => (i.category ?? 'お菓子') === category);
-            if (group.length === 0) return null;
-            return (
-              <div key={category} className="pick-group">
-                <h4>{category}</h4>
-                {group.map((item) => {
+          {/* 渡されるのはスタッフタブの品目だけ */}
+          <div className="pick-group">
+                {items.map((item) => {
                   const stock = stockOf(item.id);
                   const f = firstLotOf(item.id);
                   return (
@@ -157,9 +152,7 @@ export default function TakeOutPanel({ items, lots, onSubmit }) {
                     </button>
                   );
                 })}
-              </div>
-            );
-          })}
+          </div>
         </Sheet>
       )}
     </section>

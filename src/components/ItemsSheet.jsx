@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import Sheet from './Sheet';
 
+// DBの値はそのまま（お菓子／仕込み）、画面ではタブと同じ名前で表示する
 export const CATEGORIES = ['お菓子', '仕込み'];
+export const CATEGORY_LABEL = { お菓子: 'スタッフ', 仕込み: '仕込み' };
 
 function ItemRow({ item, category, onSave, onDelete }) {
   const [name, setName] = useState(item?.name ?? '');
@@ -18,7 +20,7 @@ function ItemRow({ item, category, onSave, onDelete }) {
 
   return (
     <form className="item-row" onSubmit={submit}>
-      <input placeholder={isNew ? `新しい${category}の名前` : ''} value={name} onChange={(e) => setName(e.target.value)} />
+      <input placeholder={isNew ? '新しい品目の名前' : ''} value={name} onChange={(e) => setName(e.target.value)} />
       <label className="days">
         <input type="number" inputMode="numeric" min="1" value={days} onChange={(e) => setDays(e.target.value)} />
         <span>日</span>
@@ -32,7 +34,7 @@ function ItemRow({ item, category, onSave, onDelete }) {
           aria-label={`${item.name} のカテゴリ`}
         >
           {CATEGORIES.map((c) => (
-            <option key={c} value={c}>{c}</option>
+            <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>
           ))}
         </select>
       )}
@@ -53,13 +55,13 @@ function ItemRow({ item, category, onSave, onDelete }) {
   );
 }
 
-export default function ItemsSheet({ items, onClose, onSave, onDelete }) {
+export default function ItemsSheet({ items, onClose, onSave, onDelete, first }) {
   return (
     <Sheet title="品目の登録・編集" onClose={onClose}>
-      <p className="hint">「日」は仕込み日から期限までの日数です。追加時の期限に自動で入ります。右のカテゴリを切り替えると、すぐに移動します。</p>
-      {CATEGORIES.map((category) => (
+      <p className="hint">「日」は仕込み日から期限までの日数です。追加時の期限に自動で入ります。右の「スタッフ／仕込み」を切り替えると、すぐにそのタブへ移動します。</p>
+      {[first, ...CATEGORIES.filter((c) => c !== first)].map((category) => (
         <div key={category} className="item-group">
-          <h4>{category}</h4>
+          <h4>{CATEGORY_LABEL[category]}</h4>
           <div className="item-rows">
             {items
               .filter((i) => (i.category ?? 'お菓子') === category)

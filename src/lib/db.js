@@ -1,13 +1,19 @@
 import { supabase } from './supabase';
+import { addDays, today } from './dates';
+
+export const TAKE_DAYS = 14; // 出数を読み込む日数
 
 export async function fetchAll() {
-  const [items, lots] = await Promise.all([
+  const [items, lots, takes] = await Promise.all([
     supabase.from('fs_items').select('*').order('sort_order').order('created_at'),
     supabase.from('fs_lots').select('*').gt('quantity', 0).order('made_on'),
+    supabase.from('fs_takes').select('id,item_id,count,taken_on').gte('taken_on', addDays(today(), -(TAKE_DAYS - 1))),
   ]);
   if (items.error) throw items.error;
   if (lots.error) throw lots.error;
-  return { items: items.data, lots: lots.data };
+  // 出数が読めなくても在庫は表示する
+  if (takes.error) console.warn('出数を読み込めませんでした', takes.error);
+  return { items: items.data, lots: lots.data, takes: takes.data ?? [] };
 }
 
 // id は端末側で発行する。送り直しても二重登録にならないよう upsert にしている
@@ -49,11 +55,22 @@ export async function adjustLot(id, delta) {
   return data;
 }
 
-// 出数：仕込み日の古い順に count 個減らす（DB側の fs_take_item で処理）
-export async function takeItem(itemId, count) {
-  const { data, error } = await supabase.rpc('fs_take_item', { p_item_id: itemId, p_count: count });
+// 出数：仕込み日の古い順に count 個減らし、出数を記録する（DB側の fs_take_logged で処理）。
+// 同じ id は一度しか処理されないので、送り直しても二重に減らない
+export async function takeItem({ id, item_id, count, taken_on }) {
+  const { data, error } = await supabase.rpc('fs_take_logged', {
+    p_id: id,
+    p_item_id: item_id,
+    p_count: count,
+    p_taken_on: taken_on,
+  });
   if (error) throw error;
   return data;
+}
+
+export async function deleteTake(id) {
+  const { error } = await supabase.from('fs_takes').delete().eq('id', id);
+  if (error) throw error;
 }
 
 export async function deleteLot(id) {

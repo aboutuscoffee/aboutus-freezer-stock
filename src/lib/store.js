@@ -1,4 +1,5 @@
 import * as db from './db';
+import { today } from './dates';
 
 // 端末内の保存。電波が悪くて送信に失敗したり、送信前にサイトを閉じたりしても
 // 入力が消えないよう、操作はまず「未送信キュー」に積んでから Supabase に送る。
@@ -20,7 +21,10 @@ function write(key, value) {
   } catch {}
 }
 
-export const loadCache = () => read(CACHE_KEY, null);
+export const loadCache = () => {
+  const c = read(CACHE_KEY, null);
+  return c ? { takes: [], ...c } : null; // 出数の記録ができる前の保存内容にも対応
+};
 export const saveCache = (snapshot) => write(CACHE_KEY, snapshot);
 export const loadQueue = () => read(QUEUE_KEY, []);
 export const saveQueue = (queue) => write(QUEUE_KEY, queue);
@@ -50,8 +54,27 @@ export function fifoTake(lots, itemId, count) {
 
 // サーバーの内容に未送信の操作を重ねた「いまの状態」を作る
 export function applyOp(state, op) {
-  const { items, lots } = state;
+  const { items, lots, takes = [] } = state;
   const p = op.payload;
+  const next = applyStock({ items, lots }, op, p);
+  switch (op.type) {
+    case 'take': {
+      const n = Object.values(fifoTake(lots, p.item_id, p.count)).reduce((s, v) => s + v, 0);
+      const id = p.id ?? op.id;
+      const added = n > 0 && !takes.some((t) => t.id === id);
+      return { ...next, takes: added ? [...takes, { id, item_id: p.item_id, count: n, taken_on: p.taken_on ?? today() }] : takes };
+    }
+    case 'deleteTake':
+      return { ...next, takes: takes.filter((t) => t.id !== p.id) };
+    case 'deleteItem':
+      return { ...next, takes: takes.filter((t) => t.item_id !== p.id) };
+    default:
+      return { ...next, takes };
+  }
+}
+
+function applyStock(state, op, p) {
+  const { items, lots } = state;
   switch (op.type) {
     case 'addLot':
       return lots.some((l) => l.id === p.id) ? state : { items, lots: [...lots, p] };
@@ -88,7 +111,9 @@ export function sendOp(op) {
     case 'adjust':
       return db.adjustLot(p.id, p.delta);
     case 'take':
-      return db.takeItem(p.item_id, p.count);
+      return db.takeItem({ id: p.id ?? op.id, item_id: p.item_id, count: p.count, taken_on: p.taken_on ?? today() });
+    case 'deleteTake':
+      return db.deleteTake(p.id);
     case 'updateLot':
       return db.updateLot(p.id, p.fields);
     case 'deleteLot':

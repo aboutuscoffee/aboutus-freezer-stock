@@ -1,14 +1,30 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as db from './lib/db';
 import * as store from './lib/store';
+import { today } from './lib/dates';
 import ItemTile from './components/ItemTile';
 import ItemDetailSheet from './components/ItemDetailSheet';
 import LotSheet from './components/LotSheet';
-import ItemsSheet, { CATEGORIES } from './components/ItemsSheet';
+import ItemsSheet from './components/ItemsSheet';
+import TakesTable from './components/TakesTable';
 import QrSheet from './components/QrSheet';
 import TakeOutPanel from './components/TakeOutPanel';
 
 const byItemOrder = (a, b) => a.sort_order - b.sort_order || String(a.created_at).localeCompare(String(b.created_at));
+// タブ：スタッフ＝カテゴリ「お菓子」、仕込み＝カテゴリ「仕込み」
+const TABS = [
+  { key: 'staff', label: 'スタッフ', category: 'お菓子' },
+  { key: 'prep', label: '仕込み', category: '仕込み' },
+];
+const TAB_KEY = 'fs-tab-v1';
+const loadTab = () => {
+  try {
+    return localStorage.getItem(TAB_KEY) === 'prep' ? 'prep' : 'staff';
+  } catch {
+    return 'staff';
+  }
+};
+
 const byMadeOn = (a, b) => a.made_on.localeCompare(b.made_on) || String(a.created_at).localeCompare(String(b.created_at));
 
 export default function App() {
@@ -19,22 +35,30 @@ export default function App() {
   }, []);
 
   const [cached] = useState(store.loadCache);
-  const [snapshot, setSnapshot] = useState(cached ?? { items: [], lots: [] }); // 最後にサーバーから読んだ内容
+  const [snapshot, setSnapshot] = useState(cached ?? { items: [], lots: [], takes: [] }); // 最後にサーバーから読んだ内容
   const [queue, setQueue] = useState(store.loadQueue); // まだサーバーに届いていない操作
   const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState('');
   const [offline, setOffline] = useState(false);
   const [sheet, setSheet] = useState(null); // {type:'item', itemId} | {type:'lot', item, lot?} | {type:'items'} | {type:'qr'}
   const [toast, setToast] = useState(null); // {text, undo?}
+  const [tab, setTabState] = useState(loadTab);
   const toastTimer = useRef(null);
   const queueRef = useRef(queue);
   const flushing = useRef(false);
   const writeCount = useRef(0);
 
-  const { items, lots } = useMemo(() => {
-    const s = queue.reduce(store.applyOp, snapshot);
-    return { items: [...s.items].sort(byItemOrder), lots: [...s.lots].sort(byMadeOn) };
+  const { items, lots, takes } = useMemo(() => {
+    const s = queue.reduce(store.applyOp, { takes: [], ...snapshot });
+    return { items: [...s.items].sort(byItemOrder), lots: [...s.lots].sort(byMadeOn), takes: s.takes };
   }, [snapshot, queue]);
+
+  function setTab(key) {
+    try {
+      localStorage.setItem(TAB_KEY, key);
+    } catch {}
+    setTabState(key);
+  }
 
   function showToast(t) {
     clearTimeout(toastTimer.current);
@@ -138,8 +162,9 @@ export default function App() {
       const n = Object.values(taken).reduce((s, v) => s + v, 0);
       if (n < count) short = true;
       if (n === 0) continue;
-      enqueue('take', { item_id: item.id, count: n });
-      undos.push(taken);
+      const takeId = store.newId();
+      enqueue('take', { id: takeId, item_id: item.id, count: n, taken_on: today() });
+      undos.push({ takeId, taken });
       total += n;
     }
     if (total === 0) {
@@ -148,7 +173,12 @@ export default function App() {
     }
     showToast({
       text: `${undos.length}品目・${total}個を登録しました${short ? '（在庫が足りない分は除きました）' : ''}`,
-      undo: () => undos.forEach((taken) => Object.entries(taken).forEach(([id, n]) => enqueue('adjust', { id, delta: n }))),
+      // 元に戻す：出数の記録を消し、実際に減らした仕込み分へ戻す
+      undo: () =>
+        undos.forEach(({ takeId, taken }) => {
+          enqueue('deleteTake', { id: takeId });
+          Object.entries(taken).forEach(([id, n]) => enqueue('adjust', { id, delta: n }));
+        }),
     });
   }
 
@@ -165,6 +195,9 @@ export default function App() {
   function backToDetail() {
     setSheet(sheet?.item ? { type: 'item', itemId: sheet.item.id } : null);
   }
+
+  const tabCategory = TABS.find((t) => t.key === tab).category;
+  const tabItems = items.filter((i) => (i.category ?? 'お菓子') === tabCategory);
 
   const totalAll = lots.reduce((s, l) => s + l.quantity, 0);
   const pending = queue.length;
@@ -202,32 +235,41 @@ export default function App() {
         </div>
       ) : (
         <main className="cards">
-          <TakeOutPanel items={items} lots={lots} onSubmit={takeMany} />
-          {CATEGORIES.map((category) => {
-            const group = items.filter((i) => (i.category ?? 'お菓子') === category);
-            if (group.length === 0) return null;
-            const groupTotal = lots
-              .filter((l) => group.some((i) => i.id === l.item_id))
-              .reduce((s, l) => s + l.quantity, 0);
-            return (
-              <Fragment key={category}>
-                <h2 className="section-head">
-                  {category}
-                  <span className="count">{group.length}品・{groupTotal}個</span>
-                </h2>
-                <div className="tiles">
-                  {group.map((item) => (
-                    <ItemTile
-                      key={item.id}
-                      item={item}
-                      lots={lotsOf(item.id)}
-                      onOpen={() => setSheet({ type: 'item', itemId: item.id })}
-                    />
-                  ))}
-                </div>
-              </Fragment>
-            );
-          })}
+          <nav className="tabs" role="tablist">
+            {TABS.map((t) => {
+              const n = lots
+                .filter((l) => items.some((i) => i.id === l.item_id && (i.category ?? 'お菓子') === t.category))
+                .reduce((sum, l) => sum + l.quantity, 0);
+              return (
+                <button
+                  key={t.key}
+                  role="tab"
+                  aria-selected={tab === t.key}
+                  className={tab === t.key ? 'on' : ''}
+                  onClick={() => setTab(t.key)}
+                >
+                  {t.label}
+                  <span className="tab-count">{n}</span>
+                </button>
+              );
+            })}
+          </nav>
+          {tab === 'staff' && <TakeOutPanel items={tabItems} lots={lots} onSubmit={takeMany} />}
+          {tabItems.length === 0 ? (
+            <p className="state small">このタブの品目はまだありません。「品目の登録・編集」で切り替えられます。</p>
+          ) : (
+            <div className="tiles">
+              {tabItems.map((item) => (
+                <ItemTile
+                  key={item.id}
+                  item={item}
+                  lots={lotsOf(item.id)}
+                  onOpen={() => setSheet({ type: 'item', itemId: item.id })}
+                />
+              ))}
+            </div>
+          )}
+          {tab === 'staff' && tabItems.length > 0 && <TakesTable items={tabItems} takes={takes} />}
         </main>
       )}
 
@@ -275,6 +317,7 @@ export default function App() {
       {sheet?.type === 'items' && (
         <ItemsSheet
           items={items}
+          first={tabCategory}
           onClose={() => setSheet(null)}
           onSave={(item) =>
             act(
