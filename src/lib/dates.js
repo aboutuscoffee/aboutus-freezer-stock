@@ -32,6 +32,11 @@ export function label(s) {
   return `${dt.getMonth() + 1}/${dt.getDate()}(${WEEK[dt.getDay()]})`;
 }
 
+export function shortDate(s) {
+  const dt = parse(s);
+  return `${dt.getMonth() + 1}/${dt.getDate()}`;
+}
+
 // 期限までの残り日数と表示用ステータス
 export function expiryStatus(expires_on) {
   const left = daysBetween(today(), expires_on);

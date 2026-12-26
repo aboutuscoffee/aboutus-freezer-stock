@@ -1,27 +1,42 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as db from './lib/db';
 import * as store from './lib/store';
 import { today } from './lib/dates';
 import ItemTile from './components/ItemTile';
-import ItemDetailSheet from './components/ItemDetailSheet';
+import ItemPage from './components/ItemPage';
+import CountSheet from './components/CountSheet';
 import LotSheet from './components/LotSheet';
 import ItemsSheet from './components/ItemsSheet';
 import TakesTable from './components/TakesTable';
 import QrSheet from './components/QrSheet';
-import TakeOutPanel from './components/TakeOutPanel';
 
 const byItemOrder = (a, b) => a.sort_order - b.sort_order || String(a.created_at).localeCompare(String(b.created_at));
-// タブ：スタッフ＝カテゴリ「お菓子」、仕込み＝カテゴリ「仕込み」
+const DEMO = import.meta.env.MODE === 'demo'; // お試し版（npm run demo）。サーバーにはつながらない
+
+// 下のタブ。スタッフ＝カテゴリ「お菓子」、仕込み＝カテゴリ「仕込み」
 const TABS = [
   { key: 'staff', label: 'スタッフ', category: 'お菓子' },
   { key: 'prep', label: '仕込み', category: '仕込み' },
+  { key: 'takes', label: '出数' },
+  { key: 'settings', label: '設定' },
 ];
+// 開き直したときに戻すのは、スタッフ／仕込みのどちらを使っていたかだけ
 const TAB_KEY = 'fs-tab-v1';
 const loadTab = () => {
   try {
     return localStorage.getItem(TAB_KEY) === 'prep' ? 'prep' : 'staff';
   } catch {
     return 'staff';
+  }
+};
+
+// 登録前の取り出し数 [{item_id, count}]。閉じても消えないよう端末に保存
+const CART_KEY = 'fs-takecart-v1';
+const loadCart = () => {
+  try {
+    return JSON.parse(localStorage.getItem(CART_KEY)) ?? [];
+  } catch {
+    return [];
   }
 };
 
@@ -40,9 +55,12 @@ export default function App() {
   const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState('');
   const [offline, setOffline] = useState(false);
-  const [sheet, setSheet] = useState(null); // {type:'item', itemId} | {type:'lot', item, lot?} | {type:'items'} | {type:'qr'}
+  const [sheet, setSheet] = useState(null); // {type:'count', item} | {type:'lot', item, lot?} | {type:'items'} | {type:'qr'}
   const [toast, setToast] = useState(null); // {text, undo?}
   const [tab, setTabState] = useState(loadTab);
+  const [cart, setCartState] = useState(loadCart);
+  const [itemId, setItemId] = useState(() => window.history.state?.itemId ?? null); // 詳細を開いている品目
+  const listScroll = useRef(0);
   const toastTimer = useRef(null);
   const queueRef = useRef(queue);
   const flushing = useRef(false);
@@ -54,11 +72,42 @@ export default function App() {
   }, [snapshot, queue]);
 
   function setTab(key) {
-    try {
-      localStorage.setItem(TAB_KEY, key);
-    } catch {}
+    if (key === 'staff' || key === 'prep') {
+      try {
+        localStorage.setItem(TAB_KEY, key);
+      } catch {}
+    }
+    if (itemId) window.history.replaceState(null, '');
+    listScroll.current = 0;
+    setItemId(null);
     setTabState(key);
+    window.scrollTo(0, 0);
   }
+
+  function setCart(next) {
+    try {
+      localStorage.setItem(CART_KEY, JSON.stringify(next));
+    } catch {}
+    setCartState(next);
+  }
+
+  // 品目の詳細は1つのページとして開き、スマホの「戻る」でも一覧に戻れるようにする
+  function openItem(id) {
+    listScroll.current = window.scrollY;
+    window.history.pushState({ itemId: id }, '');
+    setItemId(id);
+  }
+  useEffect(() => {
+    const onPop = (e) => {
+      setSheet(null);
+      setItemId(e.state?.itemId ?? null);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  useLayoutEffect(() => {
+    window.scrollTo(0, itemId ? 0 : listScroll.current);
+  }, [itemId]);
 
   function showToast(t) {
     clearTimeout(toastTimer.current);
@@ -189,36 +238,49 @@ export default function App() {
   }
 
   const lotsOf = (itemId) => lots.filter((l) => l.item_id === itemId && l.quantity > 0);
-  const detailItem = sheet?.type === 'item' ? items.find((i) => i.id === sheet.itemId) : null;
+  const detailItem = items.find((i) => i.id === itemId);
+  const itemsIn = (category) => items.filter((i) => (i.category ?? 'お菓子') === category);
+  const staffItems = itemsIn('お菓子');
+  const tabCategory = TABS.find((t) => t.key === tab).category;
+  const tabItems = tabCategory ? itemsIn(tabCategory) : [];
 
-  // 仕込み分の追加・編集を閉じたら、その品目の詳細に戻る
-  function backToDetail() {
-    setSheet(sheet?.item ? { type: 'item', itemId: sheet.item.id } : null);
+  const validCart = cart.filter((c) => staffItems.some((i) => i.id === c.item_id));
+  const cartCount = (id) => validCart.find((c) => c.item_id === id)?.count ?? 0;
+  const cartTotal = validCart.reduce((s, c) => s + c.count, 0);
+  const nameOf = (id) => items.find((i) => i.id === id)?.name;
+
+  function submitCart() {
+    takeMany(validCart.map((c) => ({ item: items.find((i) => i.id === c.item_id), count: c.count })));
+    setCart([]);
   }
 
-  const tabCategory = TABS.find((t) => t.key === tab).category;
-  const tabItems = items.filter((i) => (i.category ?? 'お菓子') === tabCategory);
-
-  const totalAll = lots.reduce((s, l) => s + l.quantity, 0);
   const pending = queue.length;
 
+  const ready = !loading && items.length > 0;
+  const showBar = ready && !detailItem && tab === 'staff' && tabItems.length > 0;
+
   return (
-    <div className="app">
+    <div className={`app ${showBar ? 'with-bar' : ''}`}>
       <header>
-        <div>
-          <p className="eyebrow">Freezer Stock</p>
-          <h1>冷凍庫在庫</h1>
-        </div>
-        <div className="header-total">
-          <span className="num">{totalAll}</span>
-          <span className="unit">個</span>
-        </div>
+        {detailItem ? (
+          <>
+            <button className="back" aria-label="一覧に戻る" onClick={() => window.history.back()}>
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
+                <path d="M15 5l-7 7 7 7" />
+              </svg>
+            </button>
+            <h1>{detailItem.name}</h1>
+          </>
+        ) : (
+          <h1 className="brand" aria-label="冷凍庫在庫">ABOUT US</h1>
+        )}
       </header>
 
+      {DEMO && <p className="sync-note">お試し版 ・ 本番の在庫は変わりません</p>}
       {pending > 0 ? (
-        <p className="sync-note pending">未送信 {pending}件・この端末に保存済み。電波が戻ると自動で送信します</p>
+        <p className="sync-note pending">未送信 {pending}件 ・ この端末に保存済み。電波が戻ると自動で送信します</p>
       ) : (
-        offline && !loading && items.length > 0 && <p className="sync-note">オフライン（前回読み込んだ内容を表示中）</p>
+        offline && ready && <p className="sync-note">オフライン（前回読み込んだ内容を表示中）</p>
       )}
 
       {loading ? (
@@ -228,88 +290,119 @@ export default function App() {
           <p>{error}</p>
           <button className="btn" onClick={reload}>再読み込み</button>
         </div>
-      ) : items.length === 0 ? (
-        <div className="state">
-          <p>まだお菓子が登録されていません。</p>
-          <button className="btn primary" onClick={() => setSheet({ type: 'items' })}>お菓子を登録する</button>
-        </div>
-      ) : (
-        <main className="cards">
-          <nav className="tabs" role="tablist">
-            {TABS.map((t) => {
-              const n = lots
-                .filter((l) => items.some((i) => i.id === l.item_id && (i.category ?? 'お菓子') === t.category))
-                .reduce((sum, l) => sum + l.quantity, 0);
-              return (
-                <button
-                  key={t.key}
-                  role="tab"
-                  aria-selected={tab === t.key}
-                  className={tab === t.key ? 'on' : ''}
-                  onClick={() => setTab(t.key)}
-                >
-                  {t.label}
-                  <span className="tab-count">{n}</span>
-                </button>
-              );
-            })}
-          </nav>
-          {tab === 'staff' && <TakeOutPanel items={tabItems} lots={lots} onSubmit={takeMany} />}
-          {tabItems.length === 0 ? (
-            <p className="state small">このタブの品目はまだありません。「品目の登録・編集」で切り替えられます。</p>
-          ) : (
-            <div className="tiles">
-              {tabItems.map((item) => (
-                <ItemTile
-                  key={item.id}
-                  item={item}
-                  lots={lotsOf(item.id)}
-                  onOpen={() => setSheet({ type: 'item', itemId: item.id })}
-                />
-              ))}
-            </div>
-          )}
-          {tab === 'staff' && tabItems.length > 0 && <TakesTable items={tabItems} takes={takes} />}
-        </main>
-      )}
-
-      <footer>
-        <button className="btn ghost" onClick={() => setSheet({ type: 'items' })}>品目の登録・編集</button>
-        <button className="btn ghost" onClick={() => setSheet({ type: 'qr' })}>QRコード</button>
-      </footer>
-
-      {sheet?.type === 'item' && detailItem && (
-        <ItemDetailSheet
+      ) : detailItem ? (
+        <ItemPage
           item={detailItem}
           lots={lotsOf(detailItem.id)}
-          onClose={() => setSheet(null)}
+          takes={takes.filter((t) => t.item_id === detailItem.id)}
           onAdjust={adjust}
           onAdd={() => setSheet({ type: 'lot', item: detailItem })}
           onEditLot={(lot) => setSheet({ type: 'lot', item: detailItem, lot })}
+        />
+      ) : tab === 'settings' ? (
+        <main>
+          <div className="page-title">
+            <h2>設定</h2>
+          </div>
+          <ul className="list">
+            <li><button className="menu-row" onClick={() => setSheet({ type: 'items' })}>品目の登録・編集</button></li>
+            <li><button className="menu-row" onClick={() => setSheet({ type: 'qr' })}>QRコード</button></li>
+            {DEMO && (
+              <li>
+                <button
+                  className="menu-row"
+                  onClick={() => {
+                    localStorage.clear();
+                    window.location.reload();
+                  }}
+                >
+                  お試しの内容を最初に戻す
+                </button>
+              </li>
+            )}
+          </ul>
+        </main>
+      ) : items.length === 0 ? (
+        <div className="state">
+          <p>まだ品目が登録されていません。</p>
+          <button className="btn primary" onClick={() => setSheet({ type: 'items' })}>品目を登録する</button>
+        </div>
+      ) : tab === 'takes' ? (
+        <TakesTable items={staffItems} takes={takes} />
+      ) : tabItems.length === 0 ? (
+        <p className="state">このタブの品目はまだありません。「設定」の「品目の登録・編集」で切り替えられます。</p>
+      ) : (
+        <main>
+          <div className="tiles">
+            {tabItems.map((item) => (
+              <ItemTile
+                key={item.id}
+                item={item}
+                lots={lotsOf(item.id)}
+                takeCount={tab === 'staff' ? cartCount(item.id) : 0}
+                onClick={() => (tab === 'staff' ? setSheet({ type: 'count', item }) : openItem(item.id))}
+              />
+            ))}
+          </div>
+        </main>
+      )}
+
+      {showBar && (
+        <div className="bar">
+          <div className="bar-text">
+            <b>{cartTotal}個</b>
+            <small>
+              {cartTotal ? validCart.map((c) => `${nameOf(c.item_id)} ${c.count}`).join(' ・ ') : '取り出した品目を押す'}
+            </small>
+          </div>
+          <button className="btn primary" disabled={!cartTotal} onClick={submitCart}>登録する</button>
+        </div>
+      )}
+      <nav className="tabs">
+        {TABS.map((t) => (
+          <button key={t.key} aria-current={tab === t.key ? 'page' : undefined} onClick={() => setTab(t.key)}>
+            {t.label}
+          </button>
+        ))}
+      </nav>
+
+      {sheet?.type === 'count' && (
+        <CountSheet
+          item={sheet.item}
+          lots={lotsOf(sheet.item.id)}
+          count={cartCount(sheet.item.id)}
+          onDetail={() => {
+            setSheet(null);
+            openItem(sheet.item.id);
+          }}
+          onClose={() => setSheet(null)}
+          onPick={(n) => {
+            const id = sheet.item.id;
+            const entry = { item_id: id, count: n };
+            if (n === 0) setCart(validCart.filter((c) => c.item_id !== id));
+            else if (cartCount(id)) setCart(validCart.map((c) => (c.item_id === id ? entry : c)));
+            else setCart([...validCart, entry]);
+            setSheet(null);
+          }}
         />
       )}
       {sheet?.type === 'lot' && (
         <LotSheet
           item={sheet.item}
           lot={sheet.lot}
-          onClose={backToDetail}
+          onClose={() => setSheet(null)}
           onSave={(fields) => {
-            if (sheet.lot) act('updateLot', { id: sheet.lot.id, fields }, '更新しました', { keepOpen: true });
+            if (sheet.lot) act('updateLot', { id: sheet.lot.id, fields }, '更新しました');
             else
               act(
                 'addLot',
                 { id: store.newId(), item_id: sheet.item.id, created_at: new Date().toISOString(), ...fields },
-                `${sheet.item.name} を${fields.quantity}個追加しました`,
-                { keepOpen: true }
+                `${sheet.item.name} を${fields.quantity}個追加しました`
               );
-            backToDetail();
           }}
           onDelete={
             sheet.lot
-              ? () => {
-                  act('deleteLot', { id: sheet.lot.id }, '削除しました', { keepOpen: true });
-                  backToDetail();
-                }
+              ? () => act('deleteLot', { id: sheet.lot.id }, '削除しました')
               : null
           }
         />
@@ -317,7 +410,7 @@ export default function App() {
       {sheet?.type === 'items' && (
         <ItemsSheet
           items={items}
-          first={tabCategory}
+          first="お菓子"
           onClose={() => setSheet(null)}
           onSave={(item) =>
             act(
@@ -333,7 +426,7 @@ export default function App() {
       {sheet?.type === 'qr' && <QrSheet onClose={() => setSheet(null)} />}
 
       {toast && (
-        <div className="toast" role="status">
+        <div className={`toast ${sheet ? 'top' : ''}`} role="status">
           <span>{toast.text}</span>
           {toast.undo && (
             <button

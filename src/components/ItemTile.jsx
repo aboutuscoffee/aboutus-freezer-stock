@@ -1,27 +1,37 @@
-import { expiryStatus } from '../lib/dates';
+import { expiryStatus, shortDate } from '../lib/dates';
 
-const SHELF_MARK = { 上段: '上', 下段: '下' };
-
-// 一覧の1品目（2列で並べる）。出すのは「どこから取るか（段の1文字）・名前・個数」だけ。
-// 仕込み日や期限はタップで開く詳細に出す
-export default function ItemTile({ item, lots, onOpen }) {
+// 一覧の1マス（3列）。取り出し数を選んだ品目は濃い色になり、数字が在庫数から取り出し数に変わる。
+// lots は仕込み日の古い順で、先頭が「先に使う」分
+export default function ItemTile({ item, lots, takeCount, onClick }) {
   const total = lots.reduce((s, l) => s + l.quantity, 0);
   const first = lots[0];
-  const nearExpiry = lots.some((l) => expiryStatus(l.expires_on).tone !== 'ok');
-  const shelf = first?.location;
+  const near = lots
+    .filter((l) => expiryStatus(l.expires_on).tone !== 'ok')
+    .sort((a, b) => a.expires_on.localeCompare(b.expires_on))[0];
+  const ex = near && expiryStatus(near.expires_on);
 
   return (
-    <button className={`tile ${total === 0 ? 'empty' : ''}`} onClick={onOpen}>
-      {first ? (
-        <span className={`mark ${shelf === '上段' ? 'up' : shelf === '下段' ? 'down' : 'unset'}`}>
-          {SHELF_MARK[shelf] ?? '?'}
-        </span>
-      ) : (
-        <span className="mark none" />
-      )}
+    <button className={`tile ${takeCount ? 'has' : ''} ${total === 0 ? 'empty' : ''}`} onClick={onClick}>
       <span className="tile-name">{item.name}</span>
-      {nearExpiry && <span className="dot" aria-label="期限が近い" />}
-      <span className="tile-num">{total}</span>
+      <span className="tile-sub">
+        {first ? (
+          <>
+            {first.location ?? '段未設定'} {ex ? <em className={ex.tone}>{ex.text}</em> : shortDate(first.made_on)}
+          </>
+        ) : (
+          '在庫なし'
+        )}
+      </span>
+      <span className="tile-num">
+        {takeCount ? (
+          <>
+            <small>取り出し</small>
+            {takeCount}
+          </>
+        ) : (
+          total
+        )}
+      </span>
     </button>
   );
 }

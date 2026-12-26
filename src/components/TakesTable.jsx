@@ -15,11 +15,11 @@ export default function TakesTable({ items, takes }) {
   const cell = (itemId, d) => sum[itemId + '|' + d] || 0;
 
   return (
-    <section className="takes">
-      <h2 className="section-head">
-        出数
-        <span className="count">直近{DAYS}日・取り出し登録の分</span>
-      </h2>
+    <main>
+      <div className="page-title">
+        <h2>出数</h2>
+        <small>直近{DAYS}日 ・ 取り出し登録の分</small>
+      </div>
       <div className="takes-scroll">
         <table className="takes-table">
           <thead>
@@ -56,6 +56,6 @@ export default function TakesTable({ items, takes }) {
           </tbody>
         </table>
       </div>
-    </section>
+    </main>
   );
 }
