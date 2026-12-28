@@ -96,8 +96,10 @@ h1.brand{ font-family:Optima, 'Hiragino Sans', sans-serif; font-size:13px; lette
   display:flex; align-items:center; justify-content:space-between; gap:12px;
   border-top:2px solid var(--line-strong);
 }
-.bar-text{ min-width:0; }
+.bar-text{ flex:1; min-width:0; }
+.bar .btn{ padding:0 16px; }
 .bar-text b{ display:block; font-size:18px; line-height:1.3; }
+.bar-text b.done{ font-size:13.5px; line-height:1.5; }
 .bar-text small{ display:block; font-size:11px; color:var(--ink-soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .tabs{
   bottom:0;

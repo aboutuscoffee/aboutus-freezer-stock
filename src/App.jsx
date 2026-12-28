@@ -40,6 +40,16 @@ const loadCart = () => {
   }
 };
 
+// この端末で今日登録した取り出し [{on, at, items:[{takeId, taken, name, count}]}]。後からでも新しい順に取り消せる
+const DONE_KEY = 'fs-done-v1';
+const loadDone = () => {
+  try {
+    return JSON.parse(localStorage.getItem(DONE_KEY)) ?? [];
+  } catch {
+    return [];
+  }
+};
+
 const byMadeOn = (a, b) => a.made_on.localeCompare(b.made_on) || String(a.created_at).localeCompare(String(b.created_at));
 
 export default function App() {
@@ -59,6 +69,7 @@ export default function App() {
   const [toast, setToast] = useState(null); // {text, undo?}
   const [tab, setTabState] = useState(loadTab);
   const [cart, setCartState] = useState(loadCart);
+  const [done, setDoneState] = useState(loadDone);
   const [itemId, setItemId] = useState(() => window.history.state?.itemId ?? null); // 詳細を開いている品目
   const listScroll = useRef(0);
   const toastTimer = useRef(null);
@@ -89,6 +100,13 @@ export default function App() {
       localStorage.setItem(CART_KEY, JSON.stringify(next));
     } catch {}
     setCartState(next);
+  }
+
+  function setDone(next) {
+    try {
+      localStorage.setItem(DONE_KEY, JSON.stringify(next));
+    } catch {}
+    setDoneState(next);
   }
 
   // 品目の詳細は1つのページとして開き、スマホの「戻る」でも一覧に戻れるようにする
@@ -213,22 +231,27 @@ export default function App() {
       if (n === 0) continue;
       const takeId = store.newId();
       enqueue('take', { id: takeId, item_id: item.id, count: n, taken_on: today() });
-      undos.push({ takeId, taken });
+      undos.push({ takeId, taken, name: item.name, count: n });
       total += n;
     }
     if (total === 0) {
       showToast({ text: '在庫がないため登録できませんでした' });
       return;
     }
-    showToast({
-      text: `${undos.length}品目・${total}個を登録しました${short ? '（在庫が足りない分は除きました）' : ''}`,
-      // 元に戻す：出数の記録を消し、実際に減らした仕込み分へ戻す
-      undo: () =>
-        undos.forEach(({ takeId, taken }) => {
-          enqueue('deleteTake', { id: takeId });
-          Object.entries(taken).forEach(([id, n]) => enqueue('adjust', { id, delta: n }));
-        }),
+    const at = new Date().toTimeString().slice(0, 5);
+    setDone([...done.filter((d) => d.on === today()), { on: today(), at, items: undos }]);
+    showToast({ text: `${undos.length}品目・${total}個を登録しました${short ? '（在庫が足りない分は除きました）' : ''}` });
+  }
+
+  // 最後の登録を取り消す：出数の記録を消し、実際に減らした仕込み分へ戻す
+  function undoLast() {
+    if (!lastDone || !confirm(`${lastDone.at} の登録を取り消しますか？\n${doneText}\n在庫が元に戻ります。`)) return;
+    lastDone.items.forEach(({ takeId, taken }) => {
+      enqueue('deleteTake', { id: takeId });
+      Object.entries(taken).forEach(([id, n]) => enqueue('adjust', { id, delta: n }));
     });
+    setDone(done.slice(0, -1));
+    showToast({ text: '登録を取り消しました' });
   }
 
   function act(type, payload, doneText, { keepOpen } = {}) {
@@ -248,6 +271,9 @@ export default function App() {
   const cartCount = (id) => validCart.find((c) => c.item_id === id)?.count ?? 0;
   const cartTotal = validCart.reduce((s, c) => s + c.count, 0);
   const nameOf = (id) => items.find((i) => i.id === id)?.name;
+
+  const lastDone = done.at(-1)?.on === today() ? done.at(-1) : null;
+  const doneText = lastDone?.items.map((i) => `${i.name} ${i.count}`).join(' ・ ');
 
   function submitCart() {
     takeMany(validCart.map((c) => ({ item: items.find((i) => i.id === c.item_id), count: c.count })));
@@ -350,12 +376,30 @@ export default function App() {
       {showBar && (
         <div className="bar">
           <div className="bar-text">
-            <b>{cartTotal}個</b>
-            <small>
-              {cartTotal ? validCart.map((c) => `${nameOf(c.item_id)} ${c.count}`).join(' ・ ') : '取り出した品目を押す'}
-            </small>
+            {cartTotal || !lastDone ? (
+              <>
+                <b>{cartTotal}個</b>
+                <small>
+                  {cartTotal ? validCart.map((c) => `${nameOf(c.item_id)} ${c.count}`).join(' ・ ') : '取り出した品目を押す'}
+                </small>
+              </>
+            ) : (
+              <>
+                <b className="done">{lastDone.at} に登録済み</b>
+                <small>{doneText}</small>
+              </>
+            )}
           </div>
-          <button className="btn primary" disabled={!cartTotal} onClick={submitCart}>登録する</button>
+          {cartTotal ? (
+            <>
+              <button className="btn" onClick={() => setCart([])}>やめる</button>
+              <button className="btn primary" onClick={submitCart}>登録する</button>
+            </>
+          ) : lastDone ? (
+            <button className="btn" onClick={undoLast}>登録を取り消す</button>
+          ) : (
+            <button className="btn primary" disabled>登録する</button>
+          )}
         </div>
       )}
       <nav className="tabs">
