@@ -5,7 +5,7 @@
 create table if not exists fs_items (
   id uuid primary key default gen_random_uuid(),
   name text not null,
-  shelf_life_days integer not null default 30,  -- 仕込み日から何日で期限か
+  shelf_life_days integer not null default 30,  -- 仕込み日から何日で期限か（0＝自動計算せず期限を手で入れる）
   sort_order integer not null default 0,
   created_at timestamptz not null default now()
 );

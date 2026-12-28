@@ -2,10 +2,12 @@ import { useState } from 'react';
 import Sheet from './Sheet';
 import { addDays, today } from '../lib/dates';
 
-// 仕込みロットの追加・編集。期限は「仕込み日＋保存日数」で自動入力し、手で変えることもできる
+// 仕込みロットの追加・編集。期限は「仕込み日＋保存日数」で自動入力し、手で変えることもできる。
+// 保存日数が 0 の品目（チーズなど、元の袋の期限をそのまま使うもの）は自動入力せず、必ず手で入れる
 export default function LotSheet({ item, lot, onClose, onSave, onDelete }) {
+  const manual = !item.shelf_life_days;
   const [madeOn, setMadeOn] = useState(lot?.made_on ?? today());
-  const [expiresOn, setExpiresOn] = useState(lot?.expires_on ?? addDays(today(), item.shelf_life_days));
+  const [expiresOn, setExpiresOn] = useState(lot?.expires_on ?? (manual ? '' : addDays(today(), item.shelf_life_days)));
   const [expiryTouched, setExpiryTouched] = useState(!!lot);
   const [quantity, setQuantity] = useState(lot?.quantity ?? '');
   const [location, setLocation] = useState(lot?.location ?? null);
@@ -13,7 +15,7 @@ export default function LotSheet({ item, lot, onClose, onSave, onDelete }) {
 
   function changeMadeOn(v) {
     setMadeOn(v);
-    if (!expiryTouched && v) setExpiresOn(addDays(v, item.shelf_life_days));
+    if (!manual && !expiryTouched && v) setExpiresOn(addDays(v, item.shelf_life_days));
   }
 
   const qty = parseInt(quantity, 10);
@@ -36,7 +38,7 @@ export default function LotSheet({ item, lot, onClose, onSave, onDelete }) {
           <input type="date" value={madeOn} onChange={(e) => changeMadeOn(e.target.value)} required />
         </label>
         <label>
-          <span>期限 {!lot && <small>（仕込み日＋{item.shelf_life_days}日）</small>}</span>
+          <span>期限 {!lot && !manual && <small>（仕込み日＋{item.shelf_life_days}日）</small>}</span>
           <input
             type="date"
             value={expiresOn}
@@ -46,6 +48,7 @@ export default function LotSheet({ item, lot, onClose, onSave, onDelete }) {
             }}
             required
           />
+          {manual && !expiresOn && <small className="need">袋やブロックに書いてある期限を入れてください</small>}
         </label>
         <label>
           <span>個数</span>
